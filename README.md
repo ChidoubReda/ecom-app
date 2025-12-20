@@ -1,321 +1,72 @@
-<h1> Étape 1 — Microservice : Customer-Service</h1>
-
-<p>
-  Le microservice <strong>customer-service</strong> gère les clients dans l’architecture microservices.
-  Il expose des endpoints REST via <strong>Spring Data REST</strong>, utilise une base <strong>H2</strong> 
-  et charge des clients par défaut au démarrage.
-</p>
-
-<hr/>
-
-<h2>1. Package <code>entities</code></h2>
-
-<p>L’entité principale est <strong>Customer</strong>.</p>
-
-<h3>✔ Customer.java</h3>
-
-<pre>
-@Entity
-@Data @AllArgsConstructor @NoArgsConstructor
-public class Customer {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    private String name;
-    private String email;
-}
-</pre>
-
-<p>Lombok génère automatiquement getters, setters et constructeurs.</p>
-
-<hr/>
-
-<h2>2. Package <code>repositories</code></h2>
-
-<p>
-  Contient l’interface JPA pour accéder aux données.
-  Spring Data REST expose automatiquement plusieurs endpoints :
-</p>
-
-<ul>
-  <li><code>GET /api/customers</code></li>
-  <li><code>GET /api/customers/{id}</code></li>
-  <li><code>POST /api/customers</code></li>
-  <li><code>DELETE /api/customers/{id}</code></li>
-</ul>
-
-<hr/>
-
-<h2>3. Package <code>config</code></h2>
-
-<p>
-  Ce package contient la configuration permettant de <strong>rendre les IDs visibles</strong> dans les réponses JSON.
-</p>
-
-<h3>Exemple :</h3>
-
-<pre>
-{
-  "id": 1,
-  "name": "Mohamed",
-  "email": "med@gmail.com"
-}
-</pre>
-
-<hr/>
-
-<h2> Test de l’API</h2>
-
-<ul>
-  <li><strong>URL :</strong> <code>http://localhost:8081/api/customers</code></li>
-  <li>Affiche la liste des clients avec IDs visibles.</li>
-</ul>
-
-
-
-<hr/>
-
-<h1> Étape 2 — Microservice : Inventory-Service</h1>
-
-
-
-<p>Base H2 : <strong>products-db</strong></p> 
-
-
-
-<h2>Test de l’API</h2>
-
-<ul>
-  <li><code>GET http://localhost:8082/api/products</code></li>
-</ul>
-
-<pre>
-curl http://localhost:8082/api/products
-</pre>
-
-<hr/>
-
-<h1> Étape 3 — Microservice : Gateway-Service</h1>
-
-<p>
-  Le <strong>gateway-service</strong> est le point d’entrée unique.  
-  Il utilise <strong>Spring Cloud Gateway MVC</strong> et <strong>Eureka Discovery</strong>.
-</p>
-
-<ul>
-  <li>Centralisation des requêtes</li>
-  <li>Routage vers les microservices internes</li>
-  <li>Simplification de l’accès pour le frontend</li>
-  <li>Possibilité d’ajouter sécurité, CORS, authentification…</li>
-</ul>
-
-<hr/>
-
-<h2>Configuration <code>application.yml</code></h2>
-
-<pre>
-server:
-  port: 8888
-
-spring:
-  application:
-    name: gateway-service
-
-  cloud:
-    gateway:
-      mvc:
-        routes:
-          - id: customer-service
-            uri: http://localhost:8081
-            predicates:
-              - Path=/api/customers/**
-
-          - id: inventory-service
-            uri: http://localhost:8082
-            predicates:
-              - Path=/api/products/**
-</pre>
-
-<hr/>
-
-<h2> Test de la Gateway</h2>
-
-<ul>
-  <li><code>http://localhost:8888/api/products</code> → Inventory-Service</li>
-  <li><code>http://localhost:8888/api/customers</code> → Customer-Service</li>
-</ul>
-
-
-
-<hr/>
-
-<h1> Étape 4 — Discovery-Service (Eureka Server)</h1>
-
-<p>
-  Le <strong>discovery-service</strong> est le registre Eureka.  
-  Il assure la découverte dynamique et l’enregistrement automatique des microservices.
-</p>
-
-<hr/>
-
-<h2> Configuration</h2>
-
-<pre>
-spring.application.name=discovery-service
-server.port=8761
-
-eureka.client.fetch-registry=false
-eureka.client.register-with-eureka=false
-</pre>
-
-<p>Dashboard : <strong>http://localhost:8761</strong></p>
-
-
-
-<hr/>
-
-<h2> Architecture finale </h2>
-
-<pre>
-   Gateway-Service (8888)
-          |
-   -------------------------
-   |                       |
-Customer-Service      Inventory-Service
-     8081                  8082
-          \               /
-            Eureka Server (8761)
-</pre>
-
-<hr/>
-
-<h1> Étape 5 — Microservice : Billing-Service</h1>
-
-<p>
-  Le <strong>billing-service</strong> gère les factures.  
-  Il communique avec Customer-Service et Inventory-Service via <strong>OpenFeign</strong>,  
-  et stocke les données dans <strong>H2</strong>.
-</p>
-
-<h2>1. Entities</h2>
-
-<h3>Bill.java</h3>
-
-<pre>
-@Entity
-@Data @NoArgsConstructor @AllArgsConstructor @Builder
-public class Bill {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    private Long customerID;
-    private Date billingDate;
-    @OneToMany(mappedBy = "bill")
-    private List<ProductItem> productItems;
-    @Transient private Customer customer;
-}
-</pre>
-
-<h3>ProductItem.java</h3>
-
-<pre>
-@Entity
-@Data @NoArgsConstructor @AllArgsConstructor @Builder
-public class ProductItem {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    private Long productID;
-    private int quantity;
-    private double price;
-    @ManyToOne private Bill bill;
-    @Transient private Product product;
-}
-</pre>
-
-<hr/>
-
-<h2>2. Feign Clients</h2>
-
-<pre>
-@FeignClient(name="CUSTOMER-SERVICE")
-interface CustomerRestClient {
-    @GetMapping("/api/customers/{id}")
-    Customer findCustomerById(@PathVariable Long id);
-}
-</pre>
-
-<pre>
-@FeignClient(name="INVENTORY-SERVICE")
-interface InventoryRestClient {
-    @GetMapping("/api/products/{id}")
-    Product findProductById(@PathVariable String id);
-}
-</pre>
-
-<hr/>
-
-<h2>3. Initialisation</h2>
-
-<pre>
-@Bean
-CommandLineRunner start(...) {
-    return args -> {
-        Customer c = customerClient.findCustomerById(1L);
-        Bill bill = billRepository.save(new Bill(null, c.getId(), new Date(), null, null));
-
-        Product p = inventoryClient.findProductById("id1");
-        productItemRepository.save(
-            ProductItem.builder().productID(p.getId()).price(p.getPrice()).quantity(3).bill(bill).build()
-        );
-    };
-}
-</pre>
-
-<hr/>
-
-<h2>4. Test de l’API</h2>
-
-<ul>
-  <li><code>GET http://localhost:8083/bills</code></li>
-  <li><code>GET http://localhost:8083/bills/{id}</code></li>
-</ul>
-
-<p>La réponse est enrichie avec les données Clients et Produits.</p>
-
-<hr/>
-
-<h2>5. Via Gateway</h2>
-
-<ul>
-  <li><code>http://localhost:8888/billing-service/bills</code></li>
-</ul>
-
-<hr/>
-
-<h1> Étape 6 — Microservice : config-service</h1>
-
-<p>
-  Le <strong>config-service</strong> centralise la configuration.  
-  Nous avons testé les environnements <strong>dev</strong>, <strong>default</strong> et <strong>prod</strong>.
-</p>
-
-
-
-<h3> Test avec Customer-Service </h3>
-
-<p>
-Nous avons activé Spring Cloud Config et ajouté l’endpoint <code>/testConfig1</code> pour afficher les paramètres <strong>p1</strong> et <strong>p2</strong>.
-</p>
-
-
-
-<h3> Refresh dynamique (hot reload)</h3>
-
-<p>
-Grâce à l’endpoint <code>/actuator/refresh</code>, la configuration est rechargée à chaud :  
-dès qu’un paramètre est modifié dans le dépôt Git, un POST sur <code>/refresh</code> met à jour automatiquement le Customer-Service sans redémarrage.
-</p>
-
-
-
-<h3> Optimisation de la config : On gere tous dans le fichier </h3>
-
-
+# E-Commerce Microservices Architecture
+
+This project is a comprehensive implementation of a microservices architecture using **Spring Boot**, **Spring Cloud**, and **Kafka**. It demonstrates a scalable e-commerce backend with event-driven capabilities and AI integration.
+
+## Architecture Overview
+
+The system consists of the following microservices:
+
+| Service | Port | Description |
+| :--- | :--- | :--- |
+| **Discovery Service** | `8761` | Eureka Server for service registration and discovery. |
+| **Config Service** | `9999` | Centralized configuration management (Git-backed). |
+| **Gateway Service** | `8888` | Spring Cloud Gateway acting as the single entry point. |
+| **Customer Service** | `8081` | Manages customer data (H2 DB). |
+| **Inventory Service** | `8082` | Manages product inventory (H2 DB). |
+| **Billing Service** | `8083` | Handles invoicing and communicates with Customer/Inventory via OpenFeign. Produces Kafka events. |
+| **Chatbot Service** | `8084` | **RAG Chatbot** using Spring AI & Telegram to answer queries from PDF docs. |
+| **Kafka Ecom** | N/A | Analytics service consuming Kafka events (`BillCreated`). |
+
+## 🚀 Key Features
+
+### 1. Core Microservices
+*   **REST APIs**: Built with Spring Data REST.
+*   **Inter-service Communication**: Uses **OpenFeign** for synchronous calls (e.g., Billing fetching Customer details).
+*   **Discovery**: All services register with Eureka.
+*   **Gateway**: Dynamic routing based on service names (`lb://SERVICE-NAME`).
+
+### 2. Event-Driven Architecture (Kafka)
+*   **Producer**: `Billing-Service` publishes a `BillEvent` to the `bills-topic` whenever a bill is created.
+*   **Consumer**: `Kafka-Ecom` listens to this topic and performs real-time analytics (via Spring Cloud Stream).
+
+### 3. AI & RAG Integration (Chatbot)
+*   **Spring AI**: Implements Retrieval Augmented Generation.
+*   **Vector Store**: In-memory vector store for PDF document ingestion.
+*   **Telegram Bot**: Interactive bot interface for users to ask questions about course material or products.
+    *   Command: `/start` - Greet the user.
+    *   Command: `/ping` - Health check.
+    *   Natural Language: Ask any question based on the provided PDF.
+
+### 4. Configuration Management
+*   **Config Server**: Centralizes `application.properties` for all services.
+*   **Hot Reload**: Supports dynamic configuration updates via `/actuator/refresh`.
+
+## 🛠️ Tech Stack
+*   **Java 17**
+*   **Spring Boot 3.x**
+*   **Spring Cloud** (Gateway, Config, Eureka, OpenFeign, Stream)
+*   **Apache Kafka**
+*   **Spring AI**
+*   **H2 Database**
+*   **Telegram Bots API**
+
+## 🏃‍♂️ How to Run
+
+1.  **Start Infrastructure**:
+    *   Start `discovery-service` (8761).
+    *   Start `config-service` (9999).
+2.  **Start Core Services**:
+    *   Start `customer-service`, `inventory-service`, `gateway-service`.
+3.  **Start Kafka & Analytics**:
+    *   Ensure Kafka / Zookeeper are running.
+    *   Start `billing-service` and `kafka-ecom`.
+4.  **Start Chatbot**:
+    *   Place your PDF in `chatbot-service/src/main/resources/docs/`.
+    *   Run `chatbot-service`.
+
+## 📸 Screenshots
+
+*(Add screenshots of Eureka Dashboard, OpenFeign response, or Telegram Bot here)*
+
+## 👤 Author
+**Walid Benazzouz**
