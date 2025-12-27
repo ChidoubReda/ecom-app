@@ -1,8 +1,8 @@
 # Robust Startup Script
 # Forces JAVA_HOME to the detected installation path.
 
-$JavaExe = "C:\Program Files\Java\jdk-17\bin\java.exe"
-$JavaHome = "C:\Program Files\Java\jdk-17"
+$JavaExe = "C:\Program Files\Eclipse Adoptium\jdk-21.0.9.10-hotspot\bin\java.exe"
+$JavaHome = "C:\Program Files\Eclipse Adoptium\jdk-21.0.9.10-hotspot"
 
 if (-not (Test-Path $JavaExe)) {
     Write-Host "Error: Java not found at $JavaExe" -ForegroundColor Red
